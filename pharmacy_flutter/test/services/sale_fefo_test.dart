@@ -2,6 +2,8 @@ import 'package:drift/drift.dart' as drift;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pharmacy_flutter/core/errors/exceptions.dart';
+import 'package:pharmacy_flutter/core/utils/scaled_values.dart';
+import 'package:pharmacy_flutter/core/utils/storage_values.dart';
 import 'package:pharmacy_flutter/core/utils/uuid_generator.dart';
 import 'package:pharmacy_flutter/data/daos/auth_dao.dart';
 import 'package:pharmacy_flutter/data/daos/batch_dao.dart';
@@ -10,6 +12,7 @@ import 'package:pharmacy_flutter/data/daos/sale_dao.dart';
 import 'package:pharmacy_flutter/data/database/database.dart';
 import 'package:pharmacy_flutter/domain/enums/app_enums.dart';
 import 'package:pharmacy_flutter/services/sale_service.dart';
+import '../support/sales_pin_test_helper.dart';
 
 void main() {
   late AppDatabase db;
@@ -58,6 +61,9 @@ void main() {
       ),
     );
 
+    // Feature D: the selling user authorizes sales with a PIN.
+    await SalesPinTestHelper.setPin(db, adminUserId);
+
     await db.into(db.categories).insert(
           CategoriesCompanion(
             id: drift.Value(categoryId),
@@ -74,7 +80,7 @@ void main() {
             name: const drift.Value('Paracetamol 500mg'),
             dosageForm: const drift.Value('Tablet'),
             baseUnit: const drift.Value('Strip'),
-            sellingPrice: const drift.Value(10000.0),
+            sellingPrice: drift.Value(ScaledValueConverter.moneyToStorage(10000.0)),
           ),
         );
   });
@@ -93,10 +99,10 @@ void main() {
         pharmacyId: drift.Value(pharmacyId),
         medicineId: drift.Value(medicineId),
         batchNumber: const drift.Value('BATCH-001'),
-        expiryDate: drift.Value(now.add(const Duration(days: 60))),
-        purchasePrice: const drift.Value(7000.0),
-        receivedQuantity: const drift.Value(10.0),
-        currentQuantity: const drift.Value(10.0),
+        expiryDate: drift.Value(dateToExpiryString(now.add(const Duration(days: 60)))),
+        purchasePrice: drift.Value(ScaledValueConverter.moneyToStorage(7000.0)),
+        receivedQuantity: drift.Value(ScaledValueConverter.quantityToStorage(10.0)),
+        currentQuantity: drift.Value(ScaledValueConverter.quantityToStorage(10.0)),
       ),
     );
 
@@ -107,17 +113,17 @@ void main() {
         pharmacyId: drift.Value(pharmacyId),
         medicineId: drift.Value(medicineId),
         batchNumber: const drift.Value('BATCH-002'),
-        expiryDate: drift.Value(now.add(const Duration(days: 15))),
-        purchasePrice: const drift.Value(6500.0),
-        receivedQuantity: const drift.Value(5.0),
-        currentQuantity: const drift.Value(5.0),
+        expiryDate: drift.Value(dateToExpiryString(now.add(const Duration(days: 15)))),
+        purchasePrice: drift.Value(ScaledValueConverter.moneyToStorage(6500.0)),
+        receivedQuantity: drift.Value(ScaledValueConverter.quantityToStorage(5.0)),
+        currentQuantity: drift.Value(ScaledValueConverter.quantityToStorage(5.0)),
       ),
     );
 
     // Buy 8 items (should take 5 from Batch 2, and 3 from Batch 1)
     final saleResult = await saleService.createSale(
       pharmacyId: pharmacyId,
-      soldById: adminUserId,
+      salesPin: SalesPinTestHelper.defaultPin,
       items: [
         const SaleCartItemInput(
           medicineId: 'placeholder',
@@ -137,15 +143,15 @@ void main() {
       ),
     );
 
-    expect(saleResult.sale.total, 80000.0);
+    expect(ScaledValueConverter.storageToMoney(saleResult.sale.total), 80000.0);
     expect(saleResult.items.first.allocatedBatches.length, 2);
 
     // Verify batch remaining quantities
     final updatedBatch2 = await batchDao.getById(batch2.id);
-    expect(updatedBatch2!.currentQuantity, 0.0); // 5 - 5 = 0
+    expect(ScaledValueConverter.storageToQuantity(updatedBatch2!.currentQuantity), 0.0); // 5 - 5 = 0
 
     final updatedBatch1 = await batchDao.getById(batch1.id);
-    expect(updatedBatch1!.currentQuantity, 7.0); // 10 - 3 = 7
+    expect(ScaledValueConverter.storageToQuantity(updatedBatch1!.currentQuantity), 7.0); // 10 - 3 = 7
 
     // Verify inventory transactions recorded
     final transactions = await inventoryDao.getTransactions(pharmacyId);
@@ -161,10 +167,10 @@ void main() {
         pharmacyId: drift.Value(pharmacyId),
         medicineId: drift.Value(medicineId),
         batchNumber: const drift.Value('BATCH-001'),
-        expiryDate: drift.Value(now.add(const Duration(days: 60))),
-        purchasePrice: const drift.Value(7000.0),
-        receivedQuantity: const drift.Value(5.0),
-        currentQuantity: const drift.Value(5.0),
+        expiryDate: drift.Value(dateToExpiryString(now.add(const Duration(days: 60)))),
+        purchasePrice: drift.Value(ScaledValueConverter.moneyToStorage(7000.0)),
+        receivedQuantity: drift.Value(ScaledValueConverter.quantityToStorage(5.0)),
+        currentQuantity: drift.Value(ScaledValueConverter.quantityToStorage(5.0)),
       ),
     );
 
@@ -172,7 +178,7 @@ void main() {
     expect(
       () => saleService.createSale(
         pharmacyId: pharmacyId,
-        soldById: adminUserId,
+        salesPin: SalesPinTestHelper.defaultPin,
         items: [
           SaleCartItemInput(
             medicineId: medicineId,

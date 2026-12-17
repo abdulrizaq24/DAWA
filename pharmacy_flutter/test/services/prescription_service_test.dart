@@ -1,6 +1,8 @@
 import 'package:drift/drift.dart' as drift;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pharmacy_flutter/core/utils/scaled_values.dart';
+import 'package:pharmacy_flutter/core/utils/storage_values.dart';
 import 'package:pharmacy_flutter/core/utils/uuid_generator.dart';
 import 'package:pharmacy_flutter/data/daos/auth_dao.dart';
 import 'package:pharmacy_flutter/data/daos/batch_dao.dart';
@@ -11,6 +13,7 @@ import 'package:pharmacy_flutter/data/daos/sale_dao.dart';
 import 'package:pharmacy_flutter/data/database/database.dart';
 import 'package:pharmacy_flutter/domain/enums/app_enums.dart';
 import 'package:pharmacy_flutter/services/prescription_service.dart';
+import '../support/sales_pin_test_helper.dart';
 import 'package:pharmacy_flutter/services/sale_service.dart';
 
 void main() {
@@ -68,6 +71,9 @@ void main() {
       ),
     );
 
+    // Feature D: the dispensing user authorizes with a PIN.
+    await SalesPinTestHelper.setPin(db, pharmacistId);
+
     await patientDao.insert(
       PatientsCompanion(
         id: drift.Value(patientId),
@@ -94,7 +100,7 @@ void main() {
             name: const drift.Value('Amlodipine 10mg'),
             dosageForm: const drift.Value('Tablet'),
             baseUnit: const drift.Value('Strip'),
-            sellingPrice: const drift.Value(25000.0),
+            sellingPrice: drift.Value(ScaledValueConverter.moneyToStorage(25000.0)),
           ),
         );
 
@@ -105,10 +111,10 @@ void main() {
         pharmacyId: drift.Value(pharmacyId),
         medicineId: drift.Value(medicineId),
         batchNumber: const drift.Value('AML-001'),
-        expiryDate: drift.Value(DateTime.now().add(const Duration(days: 180))),
-        purchasePrice: const drift.Value(18000.0),
-        receivedQuantity: const drift.Value(50.0),
-        currentQuantity: const drift.Value(50.0),
+        expiryDate: drift.Value(dateToExpiryString(DateTime.now().add(const Duration(days: 180)))),
+        purchasePrice: drift.Value(ScaledValueConverter.moneyToStorage(18000.0)),
+        receivedQuantity: drift.Value(ScaledValueConverter.quantityToStorage(50.0)),
+        currentQuantity: drift.Value(ScaledValueConverter.quantityToStorage(50.0)),
       ),
     );
   });
@@ -135,15 +141,15 @@ void main() {
     );
 
     expect(rx.prescription.status, PrescriptionStatus.pending);
-    expect(rx.items.first.item.quantityPrescribed, 10.0);
-    expect(rx.items.first.item.quantityDispensed, 0.0);
+    expect(ScaledValueConverter.storageToQuantity(rx.items.first.item.quantityPrescribed), 10.0);
+    expect(ScaledValueConverter.storageToQuantity(rx.items.first.item.quantityDispensed), 0.0);
 
     // 2. Dispense Prescription
     final pItemId = rx.items.first.item.id;
     final saleResult = await prescriptionService.dispensePrescription(
       prescriptionId: rx.prescription.id,
       pharmacyId: pharmacyId,
-      dispensedById: pharmacistId,
+      salesPin: SalesPinTestHelper.defaultPin,
       itemsToDispense: [
         DispenseItemInput(
           prescriptionItemId: pItemId,
@@ -156,12 +162,12 @@ void main() {
       ),
     );
 
-    expect(saleResult.sale.total, 250000.0);
+    expect(ScaledValueConverter.storageToMoney(saleResult.sale.total), 250000.0);
 
     // Verify Prescription status is now DISPENSED
     final updatedRx = await prescriptionDao.getById(rx.prescription.id);
     expect(updatedRx!.prescription.status, PrescriptionStatus.dispensed);
-    expect(updatedRx.items.first.item.quantityDispensed, 10.0);
+    expect(ScaledValueConverter.storageToQuantity(updatedRx.items.first.item.quantityDispensed), 10.0);
 
     // Verify stock is deducted
     final remainingStock =

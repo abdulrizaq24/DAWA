@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart' as drift;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pharmacy_flutter/core/utils/scaled_values.dart';
 import 'package:pharmacy_flutter/core/utils/uuid_generator.dart';
 import 'package:pharmacy_flutter/data/daos/auth_dao.dart';
 import 'package:pharmacy_flutter/data/daos/batch_dao.dart';
@@ -84,7 +85,7 @@ void main() {
             name: const drift.Value('Amoxicillin 500mg'),
             dosageForm: const drift.Value('Kapsul'),
             baseUnit: const drift.Value('Strip'),
-            sellingPrice: const drift.Value(15000.0),
+            sellingPrice: drift.Value(ScaledValueConverter.moneyToStorage(15000.0)),
           ),
         );
   });
@@ -109,7 +110,7 @@ void main() {
     );
 
     expect(po.purchase.status, PurchaseStatus.ordered);
-    expect(po.purchase.totalAmount, 200000.0);
+    expect(ScaledValueConverter.storageToMoney(po.purchase.totalAmount), 200000.0);
     expect(po.items.length, 1);
 
     // 2. Receive Goods partial (10 units)
@@ -139,7 +140,7 @@ void main() {
     final batches = await batchDao.getBatchesForMedicine(pharmacyId, medicineId);
     expect(batches.length, 1);
     expect(batches.first.batchNumber, 'AMX-001');
-    expect(batches.first.currentQuantity, 10.0);
+    expect(ScaledValueConverter.storageToQuantity(batches.first.currentQuantity), 10.0);
 
     // 3. Receive remaining 10 units
     await purchaseService.receiveGoods(
@@ -165,6 +166,6 @@ void main() {
 
     // Batch currentQuantity should be 20
     final updatedBatch = await batchDao.getById(batches.first.id);
-    expect(updatedBatch!.currentQuantity, 20.0);
+    expect(ScaledValueConverter.storageToQuantity(updatedBatch!.currentQuantity), 20.0);
   });
 }
