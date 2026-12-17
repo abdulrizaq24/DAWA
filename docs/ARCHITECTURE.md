@@ -80,8 +80,8 @@ pharmacy_app/
 │   │   │   ├── inventory_dao.dart
 │   │   │   └── report_dao.dart
 │   │   │
-│   │   └── migrations/
-│   │       └── v1_initial.dart
+│   │   └── (no migrations folder: V2 is the sole supported schema;
+│   │        there is no legacy upgrade path)
 │   │
 │   ├── domain/
 │   │   ├── enums.dart                # RoleName, PurchaseStatus, SaleStatus, etc.

@@ -45,3 +45,10 @@
 *.sqlite-journal
 *.sqlite-shm
 *.sqlite-wal
+
+# Signing keys & local secrets (added 2026-11-11, pre-push hardening)
+**/android/key.properties
+*.jks
+*.keystore
+*.db
+.env
