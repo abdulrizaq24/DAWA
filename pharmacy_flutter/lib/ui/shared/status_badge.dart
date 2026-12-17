@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../app/theme.dart';
+
 class StatusBadge extends StatelessWidget {
   final String label;
   final Color backgroundColor;
@@ -15,32 +17,32 @@ class StatusBadge extends StatelessWidget {
   factory StatusBadge.success(String label) {
     return StatusBadge(
       label: label,
-      backgroundColor: const Color(0xFFE8F5E9),
-      textColor: const Color(0xFF2E7D32),
+      backgroundColor: AppColors.successContainer,
+      textColor: AppColors.success,
     );
   }
 
   factory StatusBadge.warning(String label) {
     return StatusBadge(
       label: label,
-      backgroundColor: const Color(0xFFFFF8E1),
-      textColor: const Color(0xFFF57F17),
+      backgroundColor: AppColors.warningContainer,
+      textColor: AppColors.warningText,
     );
   }
 
   factory StatusBadge.error(String label) {
     return StatusBadge(
       label: label,
-      backgroundColor: const Color(0xFFFFEBEE),
-      textColor: const Color(0xFFC62828),
+      backgroundColor: AppColors.errorContainer,
+      textColor: AppColors.error,
     );
   }
 
   factory StatusBadge.info(String label) {
     return StatusBadge(
       label: label,
-      backgroundColor: const Color(0xFFE3F2FD),
-      textColor: const Color(0xFF1565C0),
+      backgroundColor: AppColors.infoContainer,
+      textColor: AppColors.info,
     );
   }
 
@@ -54,6 +56,7 @@ class StatusBadge extends StatelessWidget {
       ),
       child: Text(
         label,
+
         style: TextStyle(
           color: textColor,
           fontSize: 12,

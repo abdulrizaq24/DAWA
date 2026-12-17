@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../app/theme.dart';
 import '../../core/localization/app_localizations.dart';
 import '../../providers/auth_provider.dart';
+import '../shared/error_messages.dart';
 import '../shared/language_toggle.dart';
 
 class SetupWizardPage extends ConsumerStatefulWidget {
@@ -61,7 +63,12 @@ class _SetupWizardPageState extends ConsumerState<SetupWizardPage> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.toString()), backgroundColor: Colors.red),
+          SnackBar(
+            content: Text(
+              localizedErrorMessage(AppLocalizations.of(context), e),
+            ),
+            backgroundColor: AppColors.error,
+          ),
         );
       }
     } finally {
@@ -73,15 +80,92 @@ class _SetupWizardPageState extends ConsumerState<SetupWizardPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final loc = AppLocalizations.of(context);
+    // Phone width: the header (icon + title + language toggle) and
+    // the paired field rows cannot share 360dp without squeezing
+    // labels, so both stack; wider windows keep the original rows.
+    final narrow = MediaQuery.sizeOf(context).width < 600;
+
+    final headerIcon = Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.primary,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: const Icon(Icons.local_pharmacy, size: 32, color: Colors.white),
+    );
+    final headerText = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          loc.t('setupTitle'),
+          style: theme.textTheme.headlineSmall?.copyWith(
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        Text(
+          loc.t('setupSubtitle'),
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: AppColors.textMuted,
+          ),
+        ),
+      ],
+    );
+    final licenseField = TextFormField(
+      controller: _licenseController,
+      decoration: InputDecoration(
+        labelText: loc.t('licenseNumber'),
+        prefixIcon: const Icon(Icons.badge_outlined),
+      ),
+    );
+    final phoneField = TextFormField(
+      controller: _phoneController,
+      decoration: InputDecoration(
+        labelText: loc.t('phone'),
+        prefixIcon: const Icon(Icons.phone_outlined),
+      ),
+    );
+    final usernameField = TextFormField(
+      controller: _usernameController,
+      decoration: InputDecoration(
+        labelText: '${loc.t('username')} *',
+        prefixIcon: const Icon(Icons.account_circle_outlined),
+      ),
+      validator: (v) =>
+          v == null || v.trim().isEmpty ? loc.t('required') : null,
+    );
+    final passwordField = TextFormField(
+      controller: _passwordController,
+      obscureText: true,
+      decoration: InputDecoration(
+        labelText: '${loc.t('password')} *',
+        prefixIcon: const Icon(Icons.lock_outline),
+      ),
+      validator: (v) =>
+          v == null || v.length < 6 ? loc.t('passwordTooShort') : null,
+    );
+
+    Widget paired(Widget first, Widget second) => narrow
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [first, const SizedBox(height: 12), second],
+          )
+        : Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: first),
+              const SizedBox(width: 12),
+              Expanded(child: second),
+            ],
+          );
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF0F4F2),
+      backgroundColor: AppColors.background,
       body: Center(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: EdgeInsets.all(narrow ? 16 : 24),
           child: Container(
             constraints: const BoxConstraints(maxWidth: 620),
-            padding: const EdgeInsets.all(32),
+            padding: EdgeInsets.all(narrow ? 20 : 32),
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(16),
@@ -99,46 +183,29 @@ class _SetupWizardPageState extends ConsumerState<SetupWizardPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.primary.withValues(
-                            alpha: 0.1,
-                          ),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Icon(
-                          Icons.local_pharmacy,
-                          size: 32,
-                          color: theme.colorScheme.primary,
-                        ),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              loc.t('setupTitle'),
-                              style: theme.textTheme.headlineSmall?.copyWith(
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            Text(
-                              loc.t('setupSubtitle'),
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                color: Colors.grey.shade600,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      const LanguageToggle(),
-                    ],
-                  ),
+                  if (narrow) ...[
+                    Row(
+                      children: [
+                        headerIcon,
+                        const SizedBox(width: 16),
+                        Expanded(child: headerText),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    const Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: LanguageToggle(),
+                    ),
+                  ] else
+                    Row(
+                      children: [
+                        headerIcon,
+                        const SizedBox(width: 16),
+                        Expanded(child: headerText),
+                        const SizedBox(width: 8),
+                        const LanguageToggle(),
+                      ],
+                    ),
                   const Divider(height: 36),
                   Text(
                     loc.t('pharmacyInfo'),
@@ -159,29 +226,7 @@ class _SetupWizardPageState extends ConsumerState<SetupWizardPage> {
                         : null,
                   ),
                   const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextFormField(
-                          controller: _licenseController,
-                          decoration: InputDecoration(
-                            labelText: loc.t('licenseNumber'),
-                            prefixIcon: const Icon(Icons.badge_outlined),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: TextFormField(
-                          controller: _phoneController,
-                          decoration: InputDecoration(
-                            labelText: loc.t('phone'),
-                            prefixIcon: const Icon(Icons.phone_outlined),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                  paired(licenseField, phoneField),
                   const SizedBox(height: 12),
                   TextFormField(
                     controller: _addressController,
@@ -210,37 +255,7 @@ class _SetupWizardPageState extends ConsumerState<SetupWizardPage> {
                         : null,
                   ),
                   const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextFormField(
-                          controller: _usernameController,
-                          decoration: InputDecoration(
-                            labelText: '${loc.t('username')} *',
-                            prefixIcon: const Icon(
-                              Icons.account_circle_outlined,
-                            ),
-                          ),
-                          validator: (v) => v == null || v.trim().isEmpty
-                              ? loc.t('required')
-                              : null,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: TextFormField(
-                          controller: _passwordController,
-                          obscureText: true,
-                          decoration: InputDecoration(
-                            labelText: '${loc.t('password')} *',
-                            prefixIcon: const Icon(Icons.lock_outline),
-                          ),
-                          validator: (v) =>
-                              v == null || v.length < 6 ? 'Min. 6 chars' : null,
-                        ),
-                      ),
-                    ],
-                  ),
+                  paired(usernameField, passwordField),
                   const SizedBox(height: 28),
                   ElevatedButton(
                     onPressed: _isSubmitting ? null : _submit,
@@ -258,6 +273,7 @@ class _SetupWizardPageState extends ConsumerState<SetupWizardPage> {
                           )
                         : Text(
                             loc.t('completeSetup'),
+                            textAlign: TextAlign.center,
                             style: const TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.bold,

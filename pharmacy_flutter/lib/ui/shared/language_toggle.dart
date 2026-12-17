@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../app/theme.dart';
 import '../../core/localization/app_localizations.dart';
 import '../../providers/locale_provider.dart';
 
@@ -20,9 +21,16 @@ class LanguageToggle extends ConsumerWidget {
       return Tooltip(
         message: loc.t('language'),
         child: TextButton.icon(
+          // C-5.1: the compact variant lives in the dark sidebar;
+          // white foreground keeps it legible there (themed primary
+          // green on forest green was not readable).
+          style: TextButton.styleFrom(foregroundColor: Colors.white),
           icon: const Icon(Icons.language, size: 18),
           label: Text(
             isEn ? loc.t('english') : loc.t('arabic'),
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
           ),
           onPressed: () {
@@ -36,9 +44,9 @@ class LanguageToggle extends ConsumerWidget {
       message: loc.t('language'),
       child: Container(
         decoration: BoxDecoration(
-          color: Colors.grey.shade100,
+          color: AppColors.background,
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: Colors.grey.shade300),
+          border: Border.all(color: AppColors.border),
         ),
         padding: const EdgeInsets.all(2),
         child: Row(
@@ -101,12 +109,17 @@ class _LanguageOption extends StatelessWidget {
           children: [
             Text(flag, style: const TextStyle(fontSize: 12)),
             const SizedBox(width: 4),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                color: isSelected ? Colors.white : Colors.grey.shade800,
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                  color: isSelected ? Colors.white : AppColors.textPrimary,
+                ),
               ),
             ),
           ],

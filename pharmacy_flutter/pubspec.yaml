@@ -1,5 +1,5 @@
 name: pharmacy_flutter
-description: "Offline Pharmacy Management System"
+description: "DAWA — Pharmacy Management System"
 publish_to: 'none'
 version: 1.0.0+1
 
@@ -14,6 +14,7 @@ dependencies:
 
   drift: ^2.24.0
   drift_flutter: ^0.2.0
+  sqlite3: ^2.9.0
   sqlite3_flutter_libs: ^0.5.28
   flutter_riverpod: ^2.6.1
   riverpod_annotation: ^2.6.1
@@ -28,8 +29,10 @@ dependencies:
   screen_retriever: ^0.2.2
   google_fonts: ^6.2.1
   path_provider: ^2.1.5
+  shared_preferences: ^2.3.2
   path: ^1.9.1
   timezone: 0.11.2
+  file_picker: ^13.4.0
 
 dev_dependencies:
   flutter_test:
@@ -43,3 +46,12 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    # Arabic-capable font for receipt PDFs (Phase E7, finding B-6).
+    # Amiri Regular, SIL Open Font License 1.1 (see OFL.txt beside
+    # it). The pdf package's bundled Helvetica covers Latin only;
+    # Arabic receipts are shaped in-tree (arabic_reshaper.dart) and
+    # rendered with this font.
+    - assets/fonts/Amiri-Regular.ttf
+    - assets/branding/dawa_logo.png
+    - assets/branding/login_brand.png
