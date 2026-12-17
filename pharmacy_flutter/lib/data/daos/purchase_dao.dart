@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import '../../domain/enums/app_enums.dart';
+import '../../core/utils/storage_values.dart';
 import '../database/database.dart';
 
 class PurchaseItemWithMedicine {
@@ -13,7 +14,7 @@ class PurchaseItemWithMedicine {
 class PurchaseWithDetails {
   final Purchase purchase;
   final Supplier supplier;
-  final User createdBy;
+  final User? createdBy;
   final List<PurchaseItemWithMedicine> items;
 
   const PurchaseWithDetails({
@@ -107,9 +108,14 @@ class PurchaseDao implements IPurchaseDao {
       _db.suppliers,
     )..where((tbl) => tbl.id.equals(purchase.supplierId))).getSingle();
 
-    final user = await (_db.select(
-      _db.users,
-    )..where((tbl) => tbl.id.equals(purchase.createdById))).getSingle();
+    // createdById is nullable in v2 (no FK); only look the user up when set.
+    User? user;
+    final createdById = purchase.createdById;
+    if (createdById != null) {
+      user = await (_db.select(
+        _db.users,
+      )..where((tbl) => tbl.id.equals(createdById))).getSingleOrNull();
+    }
 
     final itemsQuery = _db.select(_db.purchaseItems).join([
       innerJoin(
@@ -154,7 +160,7 @@ class PurchaseDao implements IPurchaseDao {
         )..where((tbl) => tbl.id.equals(id))).write(
           PurchasesCompanion(
             status: Value(status),
-            updatedAt: Value(DateTime.now()),
+            updatedAt: Value(nowMs()),
           ),
         );
     return count > 0;

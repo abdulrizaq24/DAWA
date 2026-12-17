@@ -1,6 +1,8 @@
 import 'package:drift/drift.dart';
 
 import '../../domain/enums/app_enums.dart';
+import '../../core/utils/scaled_values.dart';
+import '../../core/utils/storage_values.dart';
 import '../database/database.dart';
 
 class PrescriptionItemWithMedicine {
@@ -16,7 +18,7 @@ class PrescriptionItemWithMedicine {
 class PrescriptionWithDetails {
   final Prescription prescription;
   final Patient patient;
-  final User createdBy;
+  final User? createdBy;
   final List<PrescriptionItemWithMedicine> items;
 
   const PrescriptionWithDetails({
@@ -37,6 +39,15 @@ abstract class IPrescriptionDao {
     PrescriptionStatus? status,
   });
   Future<PrescriptionWithDetails?> getById(String id);
+
+  /// All prescriptions recorded for one patient in one pharmacy,
+  /// newest first (Completion Phase A: patient history). Reads the
+  /// `prescriptions.patient_id` relationship directly — it implies
+  /// nothing about which sale (if any) dispensed a prescription.
+  Future<List<PrescriptionWithDetails>> getByPatientId(
+    String pharmacyId,
+    String patientId,
+  );
   Future<Prescription> insertPrescription(PrescriptionsCompanion entry);
   Future<void> insertPrescriptionItems(List<PrescriptionItemsCompanion> items);
   Future<bool> updateStatus(String id, PrescriptionStatus status);
@@ -96,6 +107,29 @@ class PrescriptionDao implements IPrescriptionDao {
   }
 
   @override
+  Future<List<PrescriptionWithDetails>> getByPatientId(
+    String pharmacyId,
+    String patientId,
+  ) async {
+    final query = _db.select(_db.prescriptions)
+      ..where(
+        (tbl) =>
+            tbl.pharmacyId.equals(pharmacyId) & tbl.patientId.equals(patientId),
+      );
+    query.orderBy([(tbl) => OrderingTerm.desc(tbl.prescriptionDate)]);
+
+    final prescriptions = await query.get();
+    final result = <PrescriptionWithDetails>[];
+    for (final p in prescriptions) {
+      final details = await getById(p.id);
+      if (details != null) {
+        result.add(details);
+      }
+    }
+    return result;
+  }
+
+  @override
   Future<PrescriptionWithDetails?> getById(String id) async {
     final prescription = await (_db.select(
       _db.prescriptions,
@@ -106,9 +140,14 @@ class PrescriptionDao implements IPrescriptionDao {
       _db.patients,
     )..where((tbl) => tbl.id.equals(prescription.patientId))).getSingle();
 
-    final user = await (_db.select(
-      _db.users,
-    )..where((tbl) => tbl.id.equals(prescription.createdById))).getSingle();
+    // createdById is nullable in v2 (no FK); only look the user up when set.
+    User? user;
+    final createdById = prescription.createdById;
+    if (createdById != null) {
+      user = await (_db.select(
+        _db.users,
+      )..where((tbl) => tbl.id.equals(createdById))).getSingleOrNull();
+    }
 
     final itemsQuery = _db.select(_db.prescriptionItems).join([
       innerJoin(
@@ -155,7 +194,7 @@ class PrescriptionDao implements IPrescriptionDao {
         )..where((tbl) => tbl.id.equals(id))).write(
           PrescriptionsCompanion(
             status: Value(status),
-            updatedAt: Value(DateTime.now()),
+            updatedAt: Value(nowMs()),
           ),
         );
     return count > 0;
@@ -171,8 +210,10 @@ class PrescriptionDao implements IPrescriptionDao {
           _db.prescriptionItems,
         )..where((tbl) => tbl.id.equals(itemId))).write(
           PrescriptionItemsCompanion(
-            quantityDispensed: Value(newQuantity),
-            updatedAt: Value(DateTime.now()),
+            quantityDispensed: Value(
+              ScaledValueConverter.quantityToStorage(newQuantity),
+            ),
+            updatedAt: Value(nowMs()),
           ),
         );
     return count > 0;

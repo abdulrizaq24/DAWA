@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import '../../domain/enums/app_enums.dart';
+import '../../core/utils/storage_values.dart';
 import '../database/database.dart';
 
 class SaleItemBatchWithBatch {
@@ -25,7 +26,9 @@ class SaleItemWithMedicineAndBatches {
 class SaleWithDetails {
   final Sale sale;
   final Patient? patient;
-  final User soldBy;
+  // Nullable: the selling user may have been deleted / may not resolve;
+  // a sale must still be readable (review 01, M3).
+  final User? soldBy;
   final List<SaleItemWithMedicineAndBatches> items;
   final List<Payment> payments;
 
@@ -52,6 +55,17 @@ abstract class ISaleDao {
     SaleStatus? status,
   });
   Future<SaleWithDetails?> getById(String id);
+
+  /// All sales recorded against one patient in one pharmacy, newest
+  /// first (Completion Phase A: patient history). Only sales whose
+  /// `sales.patient_id` was set appear — walk-in sales carry no
+  /// patient and belong to no patient's history. This reads the
+  /// patient relationship only; it implies nothing about which
+  /// prescription (if any) a sale dispensed.
+  Future<List<SaleWithDetails>> getByPatientId(
+    String pharmacyId,
+    String patientId,
+  );
   Future<Sale> insertSale(SalesCompanion entry);
   Future<SaleItem> insertSaleItem(SaleItemsCompanion entry);
   Future<void> insertSaleItemBatches(List<SaleItemBatchesCompanion> batches);
@@ -77,10 +91,14 @@ class SaleDao implements ISaleDao {
       query.where((tbl) => tbl.status.equals(status.index));
     }
     if (startDate != null) {
-      query.where((tbl) => tbl.saleDate.isBiggerOrEqualValue(startDate));
+      query.where(
+        (tbl) => tbl.saleDate.isBiggerOrEqualValue(dateTimeToMs(startDate)),
+      );
     }
     if (endDate != null) {
-      query.where((tbl) => tbl.saleDate.isSmallerOrEqualValue(endDate));
+      query.where(
+        (tbl) => tbl.saleDate.isSmallerOrEqualValue(dateTimeToMs(endDate)),
+      );
     }
     query.orderBy([(tbl) => OrderingTerm.desc(tbl.saleDate)]);
 
@@ -108,10 +126,14 @@ class SaleDao implements ISaleDao {
       query.where((tbl) => tbl.status.equals(status.index));
     }
     if (startDate != null) {
-      query.where((tbl) => tbl.saleDate.isBiggerOrEqualValue(startDate));
+      query.where(
+        (tbl) => tbl.saleDate.isBiggerOrEqualValue(dateTimeToMs(startDate)),
+      );
     }
     if (endDate != null) {
-      query.where((tbl) => tbl.saleDate.isSmallerOrEqualValue(endDate));
+      query.where(
+        (tbl) => tbl.saleDate.isSmallerOrEqualValue(dateTimeToMs(endDate)),
+      );
     }
     query.orderBy([(tbl) => OrderingTerm.desc(tbl.saleDate)]);
 
@@ -128,6 +150,29 @@ class SaleDao implements ISaleDao {
   }
 
   @override
+  Future<List<SaleWithDetails>> getByPatientId(
+    String pharmacyId,
+    String patientId,
+  ) async {
+    final query = _db.select(_db.sales)
+      ..where(
+        (tbl) =>
+            tbl.pharmacyId.equals(pharmacyId) & tbl.patientId.equals(patientId),
+      );
+    query.orderBy([(tbl) => OrderingTerm.desc(tbl.saleDate)]);
+
+    final sales = await query.get();
+    final result = <SaleWithDetails>[];
+    for (final s in sales) {
+      final details = await getById(s.id);
+      if (details != null) {
+        result.add(details);
+      }
+    }
+    return result;
+  }
+
+  @override
   Future<SaleWithDetails?> getById(String id) async {
     final sale = await (_db.select(
       _db.sales,
@@ -141,9 +186,14 @@ class SaleDao implements ISaleDao {
       )..where((tbl) => tbl.id.equals(sale.patientId!))).getSingleOrNull();
     }
 
-    final user = await (_db.select(
-      _db.users,
-    )..where((tbl) => tbl.id.equals(sale.soldById))).getSingle();
+    // soldById is nullable in v2 (no FK); only look the user up when set.
+    User? user;
+    final soldById = sale.soldById;
+    if (soldById != null) {
+      user = await (_db.select(
+        _db.users,
+      )..where((tbl) => tbl.id.equals(soldById))).getSingleOrNull();
+    }
 
     final itemsQuery = _db.select(_db.saleItems).join([
       innerJoin(
@@ -224,10 +274,7 @@ class SaleDao implements ISaleDao {
   Future<bool> updateStatus(String id, SaleStatus status) async {
     final count =
         await (_db.update(_db.sales)..where((tbl) => tbl.id.equals(id))).write(
-          SalesCompanion(
-            status: Value(status),
-            updatedAt: Value(DateTime.now()),
-          ),
+          SalesCompanion(status: Value(status), updatedAt: Value(nowMs())),
         );
     return count > 0;
   }

@@ -1,17 +1,18 @@
 /// Thrown when a numeric value cannot be represented exactly at the requested
 /// scale without rounding.
 ///
-/// This indicates unsupported precision during migration preflight or strict
-/// validation, preventing silent data loss.
+/// This indicates unsupported precision during strict validation,
+/// preventing silent data loss.
 class ExactPrecisionException implements Exception {
   final num value;
   final int scale;
   final String message;
 
   ExactPrecisionException(this.value, this.scale, [String? message])
-      : message = message ??
-            'Value $value has unsupported precision and cannot be represented '
-                'exactly at scale $scale without rounding.';
+    : message =
+          message ??
+          'Value $value has unsupported precision and cannot be represented '
+              'exactly at scale $scale without rounding.';
 
   @override
   String toString() => 'ExactPrecisionException: $message';
@@ -24,15 +25,15 @@ class ExactPrecisionException implements Exception {
 /// Conversion uses decimal-string parsing and arbitrary-precision [BigInt] arithmetic
 /// to avoid binary floating-point rounding drift.
 ///
-/// ### Intentional Half-Up Rounding vs. Exact Migration Conversion
+/// ### Intentional Half-Up Rounding vs. Exact Conversion
 /// - **Ordinary runtime conversions** ([toStorage], [moneyToStorage], [quantityToStorage]):
 ///   Apply deterministic half-up rounding away from zero. This is standard for computed
 ///   runtime business operations such as taxes, discounts, and pro-rated line totals.
-/// - **Migration preflight & strict validation** ([toStorageExact], [moneyToStorageExact],
+/// - **Strict validation** ([toStorageExact], [moneyToStorageExact],
 ///   [quantityToStorageExact], [hasExcessPrecision]):
 ///   Validate that the input requires no rounding. If any fractional precision would be
-///   discarded, [ExactPrecisionException] is thrown. Migration preflight uses this to abort
-///   before replacing tables when legacy double records contain unrounded values.
+///   discarded, [ExactPrecisionException] is thrown. Strict callers use this to reject
+///   values whose stored precision would silently lose information.
 ///
 /// ### Numeric Representation Limitations
 /// In Dart, `num` is either a 64-bit signed [int] or an IEEE-754 64-bit [double].
@@ -45,8 +46,12 @@ class ScaledValueConverter {
 
   static const int moneyScale = 100;
   static const int quantityScale = 1000;
-  static const int int64Min = -9223372036854775808;
-  static const int int64Max = 9223372036854775807;
+  // Parsed at runtime instead of const literals: dart2js rejects the
+  // int64 boundary literals because they are not exactly representable
+  // as JavaScript numbers. On IO platforms these parse to exactly
+  // -2^63 and 2^63 - 1, identical to the literals.
+  static final int int64Min = int.parse('-9223372036854775808');
+  static final int int64Max = int.parse('9223372036854775807');
 
   // --- Runtime Half-Up Conversions ---
 
@@ -58,15 +63,19 @@ class ScaledValueConverter {
 
   static double storageToQuantity(int value) => value / quantityScale;
 
-  // --- Exact Migration / Validation Conversions ---
+  // --- Exact / Strict Validation Conversions ---
 
-  static int moneyToStorageExact(num value) => toStorageExact(value, moneyScale);
+  static int moneyToStorageExact(num value) =>
+      toStorageExact(value, moneyScale);
 
-  static int quantityToStorageExact(num value) => toStorageExact(value, quantityScale);
+  static int quantityToStorageExact(num value) =>
+      toStorageExact(value, quantityScale);
 
-  static bool hasExcessMoneyPrecision(num value) => hasExcessPrecision(value, moneyScale);
+  static bool hasExcessMoneyPrecision(num value) =>
+      hasExcessPrecision(value, moneyScale);
 
-  static bool hasExcessQuantityPrecision(num value) => hasExcessPrecision(value, quantityScale);
+  static bool hasExcessQuantityPrecision(num value) =>
+      hasExcessPrecision(value, quantityScale);
 
   /// Checks whether [value] has excess fractional precision that cannot be represented
   /// at [scale] without rounding.
@@ -128,7 +137,9 @@ class ScaledValueConverter {
     final parts = decimal.split('e');
     final mantissa = parts.first;
     final exponent = parts.length == 2 ? int.tryParse(parts[1]) : 0;
-    if (exponent == null) throw FormatException('Invalid numeric value: $value');
+    if (exponent == null) {
+      throw FormatException('Invalid numeric value: $value');
+    }
 
     final negative = mantissa.startsWith('-');
     final unsigned = (mantissa.startsWith('-') || mantissa.startsWith('+'))

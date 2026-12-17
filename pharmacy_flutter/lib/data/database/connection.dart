@@ -1,26 +1,10 @@
-import 'dart:io';
-import 'package:drift/drift.dart';
-import 'package:drift/native.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
-import 'package:sqlite3_flutter_libs/sqlite3_flutter_libs.dart';
-
-LazyDatabase openConnection() {
-  return LazyDatabase(() async {
-    final dbFolder = await getApplicationDocumentsDirectory();
-    final file = File(p.join(dbFolder.path, 'pharmacy_offline.sqlite'));
-
-    if (Platform.isAndroid) {
-      await applyWorkaroundToOpenSqlite3OnOldAndroidVersions();
-    }
-
-    return NativeDatabase.createInBackground(
-      file,
-      setup: (rawDb) {
-        rawDb.execute('PRAGMA journal_mode = WAL;');
-        rawDb.execute('PRAGMA foreign_keys = ON;');
-        rawDb.execute('PRAGMA synchronous = NORMAL;');
-      },
-    );
-  });
-}
+// Platform-specific database connection.
+//
+// PharmaCare V2 is the sole supported database architecture on every
+// platform. On IO platforms (Windows, Android, Linux, macOS) this opens
+// the native SQLite V2 file — see `connection_io.dart`. On web the same
+// V2 schema is opened in the browser via WasmDatabase — see
+// `connection_web.dart`.
+export 'connection_stub.dart'
+    if (dart.library.io) 'connection_io.dart'
+    if (dart.library.js_interop) 'connection_web.dart';

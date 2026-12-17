@@ -1,9 +1,17 @@
 import 'package:drift/drift.dart';
 
+import '../../core/utils/pharmacy_time.dart';
+import '../../core/utils/scaled_values.dart';
 import '../database/database.dart';
 
 class LowStockMedicine {
   final Medicine medicine;
+
+  /// Usable stock on hand: the summed quantity of the medicine's
+  /// non-expired batches (expiry date today or later — the same
+  /// usability semantics FEFO applies when selling). Expired stock is
+  /// NOT counted: it can never be sold, so it must not conceal a
+  /// shortage (Phase E2, finding C-1).
   final double currentStock;
 
   const LowStockMedicine({required this.medicine, required this.currentStock});
@@ -13,7 +21,7 @@ class InventoryTransactionWithDetails {
   final InventoryTransaction transaction;
   final Medicine medicine;
   final Batche batch;
-  final User createdBy;
+  final User? createdBy;
 
   const InventoryTransactionWithDetails({
     required this.transaction,
@@ -62,7 +70,9 @@ class InventoryDao implements IInventoryDao {
         _db.batches,
         _db.batches.id.equalsExp(_db.inventoryTransactions.batchId),
       ),
-      innerJoin(
+      // leftOuterJoin: transactions whose creator no longer resolves
+      // (deleted user / system adjustment) must still appear in history.
+      leftOuterJoin(
         _db.users,
         _db.users.id.equalsExp(_db.inventoryTransactions.createdById),
       ),
@@ -82,7 +92,7 @@ class InventoryDao implements IInventoryDao {
         transaction: row.readTable(_db.inventoryTransactions),
         medicine: row.readTable(_db.medicines),
         batch: row.readTable(_db.batches),
-        createdBy: row.readTable(_db.users),
+        createdBy: row.readTableOrNull(_db.users),
       );
     }).toList();
   }
@@ -96,6 +106,12 @@ class InventoryDao implements IInventoryDao {
             ))
             .get();
 
+    // Usability boundary, identical to FEFO (BatchDao): a batch is
+    // usable while its expiry date is today or later ON THE PHARMACY
+    // CALENDAR (Phase E3, finding C-6). Expiry dates are canonical
+    // yyyy-MM-dd TEXT, so string comparison is chronological.
+    final today = PharmacyTime.todayExpiryString();
+
     final result = <LowStockMedicine>[];
     for (final med in medicines) {
       final batches =
@@ -103,17 +119,28 @@ class InventoryDao implements IInventoryDao {
                 (tbl) =>
                     tbl.pharmacyId.equals(pharmacyId) &
                     tbl.medicineId.equals(med.id) &
-                    tbl.currentQuantity.isBiggerThanValue(0),
+                    tbl.currentQuantity.isBiggerThanValue(0) &
+                    tbl.expiryDate.isBiggerOrEqualValue(today),
               ))
               .get();
 
-      final totalStock = batches.fold<double>(
-        0.0,
+      // Compare in storage units (both x1000), expose domain doubles.
+      // Only usable (non-expired) batches are summed, so expired stock
+      // cannot push a medicine above its reorder level (finding C-1).
+      final totalStockStorage = batches.fold<int>(
+        0,
         (sum, b) => sum + b.currentQuantity,
       );
 
-      if (totalStock <= med.reorderLevel) {
-        result.add(LowStockMedicine(medicine: med, currentStock: totalStock));
+      if (totalStockStorage <= med.reorderLevel) {
+        result.add(
+          LowStockMedicine(
+            medicine: med,
+            currentStock: ScaledValueConverter.storageToQuantity(
+              totalStockStorage,
+            ),
+          ),
+        );
       }
     }
 

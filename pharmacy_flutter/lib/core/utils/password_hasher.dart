@@ -15,6 +15,12 @@ class BcryptPasswordHasher implements PasswordHasher {
 
   @override
   bool verify(String plainPassword, String hashedPassword) {
-    return BCrypt.checkpw(plainPassword, hashedPassword);
+    try {
+      return BCrypt.checkpw(plainPassword, hashedPassword);
+    } on Object {
+      // Malformed / legacy non-bcrypt hash: treat as a failed login,
+      // never crash the login flow with a raw FormatException/ArgumentError.
+      return false;
+    }
   }
 }

@@ -6,7 +6,9 @@ import '../database/database.dart';
 abstract class IAuthDao {
   Future<Pharmacy?> getPharmacy();
   Future<Pharmacy> insertPharmacy(PharmaciesCompanion entry);
+  Future<bool> updatePharmacy(PharmaciesCompanion entry);
   Future<Role?> getRoleByName(RoleName roleName);
+  Future<Role?> getRoleById(String id);
   Future<Role> insertRole(RolesCompanion entry);
   Future<User?> getUserByUsername(String username);
   Future<User?> getUserById(String id);
@@ -32,9 +34,23 @@ class AuthDao implements IAuthDao {
   }
 
   @override
+  Future<bool> updatePharmacy(PharmaciesCompanion entry) async {
+    final count = await (_db.update(
+      _db.pharmacies,
+    )..where((tbl) => tbl.id.equals(entry.id.value))).write(entry);
+    return count > 0;
+  }
+
+  @override
   Future<Role?> getRoleByName(RoleName roleName) async {
     final query = _db.select(_db.roles)
       ..where((tbl) => tbl.name.equals(roleName.index));
+    return query.getSingleOrNull();
+  }
+
+  @override
+  Future<Role?> getRoleById(String id) async {
+    final query = _db.select(_db.roles)..where((tbl) => tbl.id.equals(id));
     return query.getSingleOrNull();
   }
 
