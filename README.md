@@ -19,7 +19,7 @@ A 100% offline desktop pharmacy management application built with **Flutter (Win
 ## Tech Stack
 
 - **Framework**: Flutter 3.x (Windows Desktop & Android ARM64)
-- **Database**: Drift 2.x (SQLite with sqlite3_flutter_libs)
+- **Database**: Drift 2.x (SQLite with sqlite3_flutter_libs) — PharmaCare V2 schema is the sole supported database architecture; legacy database formats are not detected, migrated, or supported
 - **State Management**: Riverpod 2.x
 - **Routing**: GoRouter
 - **Design**: Material Design 3 (M3)
