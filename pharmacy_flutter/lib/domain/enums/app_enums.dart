@@ -34,7 +34,14 @@ enum PurchaseStatus {
   ordered,
   partiallyReceived,
   received,
-  cancelled;
+  cancelled,
+  // Appended LAST (user-approved extension, Milestone 1 Item 4): stored
+  // values are enum indices, so existing rows keep their meaning —
+  // draft=0, ordered=1, partiallyReceived=2, received=3, cancelled=4.
+  // Terminal status for a purchase order that was partially received
+  // before being cancelled: received stock/history are preserved while
+  // the outstanding balance is closed.
+  partiallyReceivedAndCancelled;
 
   String get label {
     switch (this) {
@@ -48,6 +55,8 @@ enum PurchaseStatus {
         return 'Received';
       case PurchaseStatus.cancelled:
         return 'Cancelled';
+      case PurchaseStatus.partiallyReceivedAndCancelled:
+        return 'Partially received and cancelled';
     }
   }
 }

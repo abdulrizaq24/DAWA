@@ -2,6 +2,8 @@ import 'package:drift/drift.dart';
 
 import '../core/errors/exceptions.dart';
 import '../core/utils/password_hasher.dart';
+import '../core/utils/pharmacy_defaults.dart';
+import '../core/utils/storage_values.dart';
 import '../core/utils/uuid_generator.dart';
 import '../data/daos/auth_dao.dart';
 import '../data/database/database.dart';
@@ -14,6 +16,7 @@ abstract class IAuthService {
     String? licenseNumber,
     String? address,
     String? phone,
+    String? pharmacyTimezone,
     required String adminName,
     required String adminUsername,
     required String adminPassword,
@@ -22,10 +25,6 @@ abstract class IAuthService {
 }
 
 class AuthService implements IAuthService {
-  // Development-only static credentials requested for the Windows build.
-  static const String staticUsername = 'admin';
-  static const String staticPassword = '1';
-
   final IAuthDao _authDao;
   final PasswordHasher _hasher;
 
@@ -46,6 +45,7 @@ class AuthService implements IAuthService {
     String? licenseNumber,
     String? address,
     String? phone,
+    String? pharmacyTimezone,
     required String adminName,
     required String adminUsername,
     required String adminPassword,
@@ -57,6 +57,19 @@ class AuthService implements IAuthService {
       );
     }
 
+    // A fresh V2 pharmacy always carries a valid IANA timezone: the one
+    // supplied at setup when valid, otherwise the product default. An
+    // explicitly supplied but unknown zone is a setup error, never a
+    // silently stored null.
+    final String resolvedTimezone;
+    try {
+      resolvedTimezone = PharmacyDefaults.resolveTimezone(pharmacyTimezone);
+    } on ArgumentError {
+      throw const BusinessLogicException(
+        'The pharmacy timezone is not a valid IANA timezone.',
+      );
+    }
+
     final pharmacyId = UuidGenerator.v4();
     await _authDao.insertPharmacy(
       PharmaciesCompanion(
@@ -65,8 +78,9 @@ class AuthService implements IAuthService {
         licenseNumber: Value(licenseNumber?.trim()),
         address: Value(address?.trim()),
         phone: Value(phone?.trim()),
-        createdAt: Value(DateTime.now()),
-        updatedAt: Value(DateTime.now()),
+        timezone: Value(resolvedTimezone),
+        createdAt: Value(nowMs()),
+        updatedAt: Value(nowMs()),
       ),
     );
 
@@ -77,8 +91,8 @@ class AuthService implements IAuthService {
         id: Value(UuidGenerator.v4()),
         name: const Value(RoleName.admin),
         description: const Value('Administrator with full access'),
-        createdAt: Value(DateTime.now()),
-        updatedAt: Value(DateTime.now()),
+        createdAt: Value(nowMs()),
+        updatedAt: Value(nowMs()),
       ),
     );
 
@@ -89,8 +103,8 @@ class AuthService implements IAuthService {
           id: Value(UuidGenerator.v4()),
           name: const Value(RoleName.pharmacist),
           description: const Value('Cashier and Pharmacist'),
-          createdAt: Value(DateTime.now()),
-          updatedAt: Value(DateTime.now()),
+          createdAt: Value(nowMs()),
+          updatedAt: Value(nowMs()),
         ),
       );
     }
@@ -105,8 +119,8 @@ class AuthService implements IAuthService {
         username: Value(adminUsername.trim().toLowerCase()),
         passwordHash: Value(passwordHash),
         isActive: const Value(true),
-        createdAt: Value(DateTime.now()),
-        updatedAt: Value(DateTime.now()),
+        createdAt: Value(nowMs()),
+        updatedAt: Value(nowMs()),
       ),
     );
 
@@ -122,16 +136,13 @@ class AuthService implements IAuthService {
       throw const AuthenticationException('Invalid username or password.');
     }
 
-    final isStaticCredential =
-        cleanUsername == staticUsername && password == staticPassword;
-    final isMatched =
-        isStaticCredential || _hasher.verify(password, user.passwordHash);
+    final isMatched = _hasher.verify(password, user.passwordHash);
     if (!isMatched) {
       throw const AuthenticationException('Invalid username or password.');
     }
 
     await _authDao.updateUser(
-      UsersCompanion(id: Value(user.id), lastLoginAt: Value(DateTime.now())),
+      UsersCompanion(id: Value(user.id), lastLoginAt: Value(nowMs())),
     );
 
     return user;

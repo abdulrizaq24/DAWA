@@ -14,6 +14,11 @@ class Patients extends Table {
   TextColumn get phone => text().nullable()();
   TextColumn get address => text().nullable()();
   TextColumn get notes => text().nullable()();
+  // Added in schema V3 (Completion Phase A): patients are
+  // deactivated instead of deleted so prescription/sales history
+  // stays intact. Existing V2 rows become active through the column
+  // default during the V2 → V3 migration.
+  BoolColumn get isActive => boolean().withDefault(const Constant(true))();
   IntColumn get createdAt => integer().withDefault(const Constant(0))();
   IntColumn get updatedAt => integer().withDefault(const Constant(0))();
 

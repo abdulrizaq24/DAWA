@@ -22,6 +22,15 @@ class Medicines extends Table {
   IntColumn get prescriptionStatus =>
       intEnum<ControlledStatus>().withDefault(const Constant(0))();
   IntColumn get sellingPrice => integer()();
+
+  /// True when [sellingPrice] is an Admin manual override (Schema V4,
+  /// Automatic Selling Price): automatic recalculation never touches
+  /// an override price. New rows default to false (automatic); the
+  /// V3 → V4 migration flags every pre-existing row true, because
+  /// every price stored before automatic pricing existed was entered
+  /// by hand and must be preserved.
+  BoolColumn get sellingPriceIsOverride =>
+      boolean().withDefault(const Constant(false))();
   IntColumn get reorderLevel => integer().withDefault(const Constant(0))();
   TextColumn get barcode => text().nullable()();
   BoolColumn get isActive => boolean().withDefault(const Constant(true))();

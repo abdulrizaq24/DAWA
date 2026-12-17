@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/utils/pharmacy_runtime_config.dart';
 import '../data/database/database.dart';
 import 'app_providers.dart';
 
@@ -59,6 +60,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
           clearUser: true,
         );
       } else {
+        // The stored profile drives runtime currency/timezone from
+        // the first frame (Completion Phase B).
+        PharmacyRuntimeConfig.apply(pharmacy);
         state = state.copyWith(
           isLoading: false,
           isSetupRequired: false,
@@ -78,6 +82,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
       final user = await authService.login(username, password);
       final pharmacy = await authDao.getPharmacy();
+      if (pharmacy != null) {
+        PharmacyRuntimeConfig.apply(pharmacy);
+      }
 
       state = state.copyWith(
         isLoading: false,
@@ -116,6 +123,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
       );
 
       final pharmacy = await authDao.getPharmacy();
+      if (pharmacy != null) {
+        PharmacyRuntimeConfig.apply(pharmacy);
+      }
 
       state = state.copyWith(
         isLoading: false,
@@ -127,6 +137,15 @@ class AuthNotifier extends StateNotifier<AuthState> {
       state = state.copyWith(isLoading: false, errorMessage: e.toString());
       rethrow;
     }
+  }
+
+  /// Refreshes the in-memory pharmacy snapshot after a successful
+  /// Settings save (Completion Phase B) and re-applies the runtime
+  /// currency/timezone configuration, so the shell header, receipts,
+  /// and reports pick up the change without a re-login.
+  void pharmacyUpdated(Pharmacy pharmacy) {
+    PharmacyRuntimeConfig.apply(pharmacy);
+    state = state.copyWith(currentPharmacy: pharmacy);
   }
 
   void logout() {
